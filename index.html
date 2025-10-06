@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Surprise Slider — Tumhare Liye</title>
+<style>
+  :root{ --accent:#ff3b6f; --bg:#fff0f6; --card:#ffffff; --muted:#6b4760 }
+  *{box-sizing:border-box}
+  body{margin:0; font-family:Inter,system-ui,Segoe UI,Roboto,'Noto Sans',sans-serif; background:linear-gradient(180deg,#fff0f6, #fffafb); color:#3b2133; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:28px}
+
+  .container{width:100%; max-width:980px; background:var(--card); border-radius:18px; box-shadow:0 12px 40px rgba(99,30,70,0.12); padding:22px; position:relative; overflow:hidden}
+  h1{margin:0 0 6px 0; font-size:22px}
+  p.lead{margin:0 0 18px 0; color:var(--muted)}
+
+  .controls{display:flex; gap:12px; flex-wrap:wrap}
+  .btn{background:var(--accent); color:white; border:none; padding:10px 14px; border-radius:12px; cursor:pointer; font-weight:600}
+  .btn.ghost{background:transparent; color:var(--accent); border:2px solid rgba(255,59,111,0.12)}
+
+  /* Slider overlay */
+  .overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(20,6,12,0.56); opacity:0; pointer-events:none; transition:opacity 420ms ease }
+  .overlay.show{ opacity:1; pointer-events:auto }
+
+  .slider-card{ width:min(960px,94vw); max-width:980px; background:linear-gradient(180deg, rgba(255,255,255,0.98), rgba(255,255,255,0.95)); border-radius:14px; padding:18px; position:relative; transform:translateY(20px) scale(0.98); transition:transform 420ms cubic-bezier(.2,.9,.2,1) }
+  .overlay.show .slider-card{ transform:translateY(0) scale(1) }
+
+  .topbar{display:flex; justify-content:space-between; align-items:center; gap:12px}
+  .title{font-weight:700}
+
+  .stage{ margin-top:14px; position:relative; height:520px; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:12px }
+  .slide{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition:transform 600ms cubic-bezier(.2,.9,.2,1), opacity 420ms ease; opacity:0; transform:scale(0.95); }
+  .slide.active{ opacity:1; transform:scale(1) }
+  .slide img{ max-width:100%; max-height:100%; object-fit:cover; border-radius:12px; box-shadow:0 18px 40px rgba(59,18,48,0.18) }
+
+  .nav{ position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; pointer-events:none }
+  .nav button{ pointer-events:auto; background:rgba(255,255,255,0.85); border-radius:10px; border:none; padding:10px; margin:8px; cursor:pointer }
+
+  .dots{ display:flex; gap:8px; justify-content:center; margin-top:12px }
+  .dot{ width:12px; height:12px; border-radius:50%; background:rgba(0,0,0,0.18); cursor:pointer }
+  .dot.active{ background:var(--accent) }
+
+  .bottom{ display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:12px }
+  .small{ font-size:13px; color:var(--muted) }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Surprise Slider</h1>
+  <p class="lead">Tumhare liye photos aur music ke saath ek surprise slider.</p>
+  <div class="controls">
+    <button class="btn" id="openBtn">Open Slider</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="slider-card">
+    <div class="topbar">
+      <div class="title">Aapke Liye ❤️</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn ghost" id="closeBtn">Close</button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="nav">
+        <button id="prevBtn" aria-label="Previous">◀</button>
+        <button id="nextBtn" aria-label="Next">▶</button>
+      </div>
+    </div>
+
+    <div class="dots" id="dots"></div>
+
+    <div class="bottom">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn" id="playPause">Play ▶</button>
+        <button class="btn ghost" id="stopBtn">Stop ✖</button>
+      </div>
+      <div class="small">Use ← → keys for navigation</div>
+    </div>
+  </div>
+</div>
+
+<audio id="bgAudio" loop></audio>
+
+<script>
+const openBtn = document.getElementById('openBtn');
+const overlay = document.getElementById('overlay');
+const stage = document.getElementById('stage');
+const dots = document.getElementById('dots');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const closeBtn = document.getElementById('closeBtn');
+const playPause = document.getElementById('playPause');
+const stopBtn = document.getElementById('stopBtn');
+const bgAudio = document.getElementById('bgAudio');
+
+// Pre-set photos (tumhari girlfriend ki images)
+let slides = [
+  {url: 'img1.jpg'},
+  {url: 'img2.jpg'},
+  {url: 'img3.jpg'},
+  {url: 'img4.jpg'}
+  
+];
+
+let index = 0;
+let autoTimer = null;
+let playing = false;
+
+function createSlide(url, idx){
+  const s = document.createElement('div'); s.className='slide';
+  s.dataset.index = idx;
+  const img = document.createElement('img'); img.src = url; img.alt = `photo-${idx}`;
+  s.appendChild(img);
+  return s;
+}
+
+function buildSlides(){
+  stage.querySelectorAll('.slide').forEach(n=>n.remove());
+  dots.innerHTML='';
+  slides.forEach((s, i)=>{
+    const el = createSlide(s.url,i);
+    stage.appendChild(el);
+    const dot = document.createElement('div'); dot.className='dot'; dot.dataset.i=i; dot.addEventListener('click', ()=>{ goTo(i); });
+    dots.appendChild(dot);
+    s.el = el; s.dot = dot;
+  });
+}
+
+function showSlide(i){
+  slides.forEach((s,idx)=>{
+    if(!s.el) return;
+    if(idx===i){ s.el.classList.add('active'); s.dot.classList.add('active'); }
+    else{ s.el.classList.remove('active'); s.dot.classList.remove('active'); }
+  });
+}
+
+function next(){ index = (index+1)%slides.length; showSlide(index); }
+function prev(){ index = (index-1+slides.length)%slides.length; showSlide(index); }
+function goTo(i){ index=i; showSlide(index); resetAuto(); }
+
+function startAuto(){ stopAuto(); autoTimer = setInterval(()=>{ next(); }, 4000); }
+function stopAuto(){ if(autoTimer) { clearInterval(autoTimer); autoTimer=null; } }
+function resetAuto(){ stopAuto(); startAuto(); }
+
+openBtn.addEventListener('click', ()=>{
+  buildSlides();
+  overlay.classList.add('show');
+  index = 0; showSlide(index);
+  startAuto();
+
+  // Music automatically play
+  bgAudio.src = '123.mp3'; // tumhari pre-set music file
+  bgAudio.play().catch(()=>{});
+  playing = true;
+  playPause.textContent='Pause ⏸';
+});
+
+closeBtn.addEventListener('click', ()=>{
+  overlay.classList.remove('show'); stopAuto(); bgAudio.pause(); bgAudio.currentTime=0; playing=false; playPause.textContent='Play ▶';
+});
+
+nextBtn.addEventListener('click', ()=>{ next(); resetAuto(); });
+prevBtn.addEventListener('click', ()=>{ prev(); resetAuto(); });
+window.addEventListener('keydown', (e)=>{
+  if(!overlay.classList.contains('show')) return;
+  if(e.key==='ArrowRight') next();
+  if(e.key==='ArrowLeft') prev();
+  if(e.key==='Escape') closeBtn.click();
+});
+
+playPause.addEventListener('click', ()=>{
+  if(!playing){ bgAudio.play().catch(()=>{}); playing=true; playPause.textContent='Pause ⏸'; startAuto(); }
+  else{ bgAudio.pause(); playing=false; playPause.textContent='Play ▶'; stopAuto(); }
+});
+stopBtn.addEventListener('click', ()=>{ bgAudio.pause(); bgAudio.currentTime=0; playing=false; playPause.textContent='Play ▶'; stopAuto(); });
+</script>
+</body>
+</html>
